@@ -148,6 +148,11 @@ function findWatch(watches: Watch[], which: string): Watch {
   return hit;
 }
 
+/** For the dashboard. */
+export async function priceWatches(): Promise<Watch[]> {
+  return (await store.read()).watches;
+}
+
 export async function listPriceWatches(): Promise<string> {
   const { watches } = await store.read();
   if (!watches.length) return "No prices are being watched.";

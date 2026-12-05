@@ -306,3 +306,24 @@ test("every new tool is declared once", () => {
     assert.equal(names.filter((x) => x === n).length, 1, n);
   }
 });
+
+test("dashboard: one read of everything, from local files only", async (t) => {
+  const { dashboardData } = await import("../lib/agent/dashboard");
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls.push(String(url));
+    throw new Error("offline");
+  });
+  const now = new Date();
+  const d = await dashboardData(now);
+  assert.equal(d.currency, "₹");
+  assert.equal(d.spending.last14.length, 14);
+  assert.equal(d.spending.last14.at(-1)!.amount, d.spending.today, "today's bar is today's total");
+  assert.ok(d.spending.month >= d.spending.today);
+  assert.ok(d.spending.categories.every((c, i, a) => i === 0 || a[i - 1].amount >= c.amount), "largest category first");
+  assert.ok(d.habits.every((h) => h.week.length === 7 && h.week.at(-1)!.done === h.doneToday));
+  assert.equal(d.energy.days.length, 7);
+  assert.ok(d.prices.every((p) => typeof p.target === "number"));
+  assert.equal(typeof d.security.on, "boolean");
+  assert.deepEqual(calls.filter((u) => !u.includes("people.googleapis")), [], "nothing but the once-a-day contacts refresh goes online");
+});

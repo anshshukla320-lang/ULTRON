@@ -193,9 +193,14 @@ export default function SettingsPage() {
     <main className="settings-page">
       <header className="set-header">
         <h1>U.L.T.R.O.N. — SETTINGS</h1>
-        <Link href="/" className="hud-btn">
-          ← BACK
-        </Link>
+        <span className="dash-head-links">
+          <Link href="/dashboard" className="hud-btn">
+            DASHBOARD
+          </Link>
+          <Link href="/" className="hud-btn">
+            ← BACK
+          </Link>
+        </span>
       </header>
       {error && <p className="set-error">{error}</p>}
 

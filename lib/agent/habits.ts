@@ -133,6 +133,32 @@ export async function habitCheckin(time: string, now = new Date()): Promise<stri
   return out;
 }
 
+export interface HabitView {
+  name: string;
+  goal: string;
+  doneToday: boolean;
+  streak: number;
+  best: number;
+  /** The last 7 days, oldest first: done or not. */
+  week: { day: string; done: boolean }[];
+}
+
+/** For the dashboard. */
+export async function habitViews(now = new Date()): Promise<HabitView[]> {
+  const today = localDay(now);
+  return (await store.read()).habits.map((h) => ({
+    name: h.name,
+    goal: h.goal,
+    doneToday: h.done.includes(today),
+    streak: streak(h, now),
+    best: bestStreak(h),
+    week: Array.from({ length: 7 }, (_, i) => {
+      const day = shift(today, i - 6);
+      return { day, done: h.done.includes(day) };
+    }),
+  }));
+}
+
 /** For the journal's day material. */
 export async function habitsDoneOn(day: string): Promise<string[]> {
   return (await store.read()).habits.filter((h) => h.done.includes(day)).map((h) => h.name);

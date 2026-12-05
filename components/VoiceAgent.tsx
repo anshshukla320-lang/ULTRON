@@ -755,6 +755,9 @@ export default function VoiceAgent() {
 
   return (
     <div className="hud agent-panel">
+      <a href="/dashboard" className="agent-settings-link agent-dashboard-link" title="Spending, parcels, habits, electricity…">
+        ▦ DASHBOARD
+      </a>
       <a href="/settings" className="agent-settings-link" title="Settings, memory, costs">
         ⚙ SETTINGS
       </a>

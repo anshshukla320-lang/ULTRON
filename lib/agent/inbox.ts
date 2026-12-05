@@ -138,6 +138,11 @@ export async function morningInbox(now = new Date(), deps: InboxDeps = defaultIn
   return (await store.read()).items.filter((i) => i.needsReply && !i.sent && i.at === now.toISOString());
 }
 
+/** For the dashboard: the emails worth attention, most important first. */
+export async function inboxItems(): Promise<InboxItem[]> {
+  return ordered((await store.read()).items);
+}
+
 /** The draft whose sender or subject matches (or the Nth in the digest). */
 export async function findInboxItem(who: string): Promise<InboxItem> {
   const all = ordered((await store.read()).items);

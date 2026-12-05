@@ -166,6 +166,13 @@ export async function trackPackages(now = new Date(), deps: PackageDeps = defaul
   return parcels.length ? parcels.map((p) => describeParcel(p, now)).join("\n") : "No orders or deliveries in the last couple of weeks of email.";
 }
 
+/** For the dashboard: parcels still on their way, soonest first. */
+export async function activeParcels(): Promise<Parcel[]> {
+  return (await store.read()).parcels
+    .filter((p) => RANK[p.status] < 3)
+    .sort((a, b) => RANK[b.status] - RANK[a.status] || (a.expected || "9").localeCompare(b.expected || "9"));
+}
+
 /** For the morning briefing. */
 export async function packagesForBriefing(now = new Date()): Promise<string> {
   const active = (await store.read()).parcels.filter((p) => RANK[p.status] < 3);

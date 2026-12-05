@@ -119,6 +119,31 @@ export async function sampleEnergy(deps: EnergyDeps = defaultEnergyDeps): Promis
   });
 }
 
+/** For the dashboard: kWh per device per day (last `days`), and the latest
+ *  readings from the background sampler (no new call to Smart Life). */
+export async function energySnapshot(days = 7, now = Date.now()): Promise<{
+  rate: number;
+  days: { day: string; total: number }[];
+  devices: { name: string; kwh: number; watts: number | null }[];
+}> {
+  const s = await store.read();
+  const d = new Date(now);
+  const keys = Array.from({ length: days }, (_, i) => localDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (days - 1 - i))));
+  const perDevice = new Map<string, number>();
+  for (const k of keys) for (const [id, kwh] of Object.entries(s.days[k] ?? {})) perDevice.set(id, (perDevice.get(id) ?? 0) + kwh);
+  const ids = new Set([...perDevice.keys(), ...Object.keys(s.last)]);
+  return {
+    rate: rate(),
+    days: keys.map((k) => ({ day: k, total: Object.values(s.days[k] ?? {}).reduce((a, b) => a + b, 0) })),
+    devices: [...ids]
+      .map((id) => {
+        const last = s.last[id];
+        return { name: s.names[id] ?? id, kwh: perDevice.get(id) ?? 0, watts: last && now - last.at < 15 * 60_000 ? last.watts : null };
+      })
+      .sort((a, b) => b.kwh - a.kwh),
+  };
+}
+
 function rate(): number {
   const r = Number(process.env.ULTRON_POWER_RATE);
   return Number.isFinite(r) && r > 0 ? r : 8; // ₹ per kWh, a typical Indian tariff

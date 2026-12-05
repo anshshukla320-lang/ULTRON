@@ -123,6 +123,19 @@ export async function addBirthday(name: string, date: string): Promise<string> {
   return `Saved ${n}'s birthday: ${new Date(2000, mm - 1, dd).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}${year ? ` ${year}` : ""}.`;
 }
 
+/** For the dashboard: upcoming birthdays, soonest first. */
+export async function upcomingBirthdayList(days = 30, now = new Date(), deps: BirthdayDeps = defaultBirthdayDeps): Promise<{ name: string; inDays: number; date: string; turning?: number }[]> {
+  return (await all(now, deps))
+    .map((b) => {
+      const inDays = daysUntil(b.day, now);
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + inDays);
+      const age = b.year ? next.getFullYear() - b.year : undefined;
+      return { name: b.name, inDays, date: localDay(next), ...(age && age > 0 && age < 120 ? { turning: age } : {}) };
+    })
+    .filter((x) => x.inDays <= days)
+    .sort((a, b) => a.inDays - b.inDays);
+}
+
 export async function upcomingBirthdays(days = 30, now = new Date(), deps: BirthdayDeps = defaultBirthdayDeps): Promise<string> {
   const list = (await all(now, deps))
     .map((b) => ({ b, in: daysUntil(b.day, now) }))
