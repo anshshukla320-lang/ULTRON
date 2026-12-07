@@ -196,3 +196,43 @@ export async function replyToEmail(original: FullEmail, body: string): Promise<v
     body: JSON.stringify({ raw: encodeBase64Url(buildReply(original, body)), threadId: original.threadId || undefined }),
   });
 }
+
+/** The connected account's own address. */
+export async function myEmailAddress(): Promise<string> {
+  const p = await gmailFetch<{ emailAddress?: string }>(`/profile`);
+  if (!p.emailAddress) throw new Error("Couldn't read the Gmail address.");
+  return p.emailAddress;
+}
+
+/** Builds a raw email with one JPEG attached (exported for tests). */
+export function buildEmailWithPhoto(to: string, subject: string, body: string, filename: string, jpeg: Buffer): string {
+  const boundary = `ultron-${Date.now().toString(36)}`;
+  const b64 = jpeg.toString("base64").replace(/.{76}/g, "$&\r\n");
+  return [
+    `To: ${oneLine(to)}`,
+    `Subject: ${oneLine(subject)}`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    "",
+    body,
+    `--${boundary}`,
+    `Content-Type: image/jpeg; name="${filename}"`,
+    `Content-Disposition: attachment; filename="${filename}"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64,
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
+}
+
+export async function sendEmailWithPhoto(to: string, subject: string, body: string, filename: string, jpeg: Buffer): Promise<void> {
+  await gmailFetch(`/messages/send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: encodeBase64Url(buildEmailWithPhoto(to, subject, body, filename, jpeg)) }),
+  });
+}

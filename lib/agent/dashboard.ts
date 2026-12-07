@@ -79,7 +79,7 @@ export async function dashboardData(now = new Date()) {
     birthdays,
     prices: prices.map((w) => ({ title: w.title, url: w.url, price: w.price ?? null, target: w.target, lowest: w.lowest ?? null, error: w.error ?? null })),
     energy,
-    security: { on: security.on, away: security.away, since: security.since ?? null },
+    security: { on: security.on, away: security.away, since: security.since ?? null, lastAlert: security.lastAlert ?? null },
     health: [...health].sort((a, b) => a.date.localeCompare(b.date)).slice(-7),
     reminders: reminders.items
       .filter((r) => r.kind !== "notice")

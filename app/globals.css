@@ -885,3 +885,12 @@ body {
     margin-bottom: 6px;
   }
 }
+
+.dash-photo {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 170, 48, 0.35);
+}

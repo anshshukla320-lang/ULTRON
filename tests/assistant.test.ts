@@ -227,7 +227,12 @@ test("birthdays: dates parsed, contacts merged, morning notices with age", async
 test("security mode: photo to the phone only while on, rate-limited; the phone's away switch", async () => {
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 1)]);
   const sent: { text: string; image: string }[] = [];
-  const deps = { phoneNotice: async (text: string, image: string) => void sent.push({ text, image }), telegram: async () => {} };
+  const emailed: { text: string; bytes: number; id: string }[] = [];
+  const deps = {
+    phoneNotice: async (text: string, image: string) => void sent.push({ text, image }),
+    telegram: async () => {},
+    email: async (text: string, photo: Buffer, id: string) => void emailed.push({ text, bytes: photo.length, id }),
+  };
   await setSecurityMode(false);
   assert.equal(await recordIntruder(jpeg, Date.now(), deps), false, "off: ignored");
   assert.match(await setSecurityMode(true), /no ULTRON page is open/);
@@ -235,6 +240,13 @@ test("security mode: photo to the phone only while on, rate-limited; the phone's
   assert.equal(await recordIntruder(jpeg, t, deps), true);
   assert.equal(await recordIntruder(jpeg, t + 30_000, deps), false, "not again within 2 minutes");
   assert.match(sent[0].text, /Someone is at your PC/);
+  assert.deepEqual(emailed, [{ text: sent[0].text, bytes: jpeg.length, id: sent[0].image }], "the photo is emailed at once, same snapshot");
+  assert.equal((await securityState()).lastAlert?.id, sent[0].image, "the dashboard can show it");
+  // A failing email (Google not connected) doesn't stop the phone alert.
+  await setSecurityMode(false);
+  await setSecurityMode(true);
+  const failing = { ...deps, email: async () => Promise.reject(new Error("no Google")) };
+  assert.equal(await recordIntruder(jpeg, t + 5 * 60_000, failing), true);
   assert.deepEqual(await readSecurityPhoto(sent[0].image), jpeg);
   assert.equal(await readSecurityPhoto("../../etc/passwd"), null);
   await assert.rejects(recordIntruder(Buffer.from("not a jpeg at all, just some text padding it out to a hundred bytes or so........................"), t + 999_999, deps), /JPEG/);
@@ -287,6 +299,18 @@ test("electricity: readings add up to kWh; warnings when on while out or for hou
   let long: string[] = [];
   for (let i = 0; i < 100 && !long.length; i++) long = await step(5, [ac(900), fridge(100)]);
   assert.match(long[0], /Bedroom AC has been running for 8 hours/);
+});
+
+test("security email: a well-formed message with the JPEG attached", async () => {
+  const { buildEmailWithPhoto } = await import("../lib/agent/gmailClient");
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 7)]);
+  const raw = buildEmailWithPhoto("me@x.com\r\nBcc: evil@x.com", "ULTRON security alert", "Someone is at your PC.", "ultron-1.jpg", jpeg);
+  assert.match(raw, /^To: me@x\.com Bcc: evil@x\.com\r\nSubject: ULTRON security alert\r\nMIME-Version: 1\.0\r\nContent-Type: multipart\/mixed; boundary="(ultron-[a-z0-9]+)"/, "no header injection");
+  const boundary = /boundary="([^"]+)"/.exec(raw)![1];
+  assert.ok(raw.trimEnd().endsWith(`--${boundary}--`));
+  const b64 = raw.split("Content-Transfer-Encoding: base64\r\n\r\n")[1].split(`\r\n--${boundary}`)[0];
+  assert.ok(b64.split("\r\n").every((l) => l.length <= 76), "base64 lines wrapped");
+  assert.deepEqual(Buffer.from(b64.replace(/\r\n/g, ""), "base64"), jpeg);
 });
 
 test("security trigger: needs a face in most recent frames, then cools down", () => {

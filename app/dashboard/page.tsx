@@ -239,6 +239,17 @@ export default function DashboardPage() {
           {data.spending.recent.length === 0 && <p className="dash-empty">Say &quot;I spent 200 on lunch&quot;, or connect Gmail — card and UPI alerts are logged automatically.</p>}
         </section>
 
+        {data.security.lastAlert && (
+          <section>
+            <h2>Security — last photo</h2>
+            <a href={`/api/security/photo?id=${encodeURIComponent(data.security.lastAlert.id)}`} target="_blank" rel="noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="dash-photo" src={`/api/security/photo?id=${encodeURIComponent(data.security.lastAlert.id)}`} alt="Webcam snapshot from security mode" />
+            </a>
+            <p className="set-small">Taken {when(data.security.lastAlert.at)}{data.security.on ? "" : " · security mode is off now"}</p>
+          </section>
+        )}
+
         <section>
           <h2>Inbox</h2>
           {data.inbox.length === 0 && <p className="dash-empty">Nothing needs you. (Checked each morning; ask &quot;check my inbox&quot; any time.)</p>}

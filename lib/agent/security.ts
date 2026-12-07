@@ -22,6 +22,8 @@ interface Store {
   /** The phone says the user isn't home (also used for "left on while you're out"). */
   away: boolean;
   lastAlertAt?: number;
+  /** The last snapshot sent, for the dashboard. */
+  lastAlert?: { id: string; at: string };
 }
 const store = jsonStore<Store>("security.json", () => ({ on: false, away: false }));
 
@@ -67,9 +69,18 @@ export async function phoneAway(away: boolean, autoSecurity: boolean, now = new 
 export interface AlertDeps {
   phoneNotice: (text: string, image: string) => Promise<void>;
   telegram: (text: string) => Promise<void>;
+  /** Straight to the owner's own inbox with the photo — the phone's Gmail app
+   *  shows it within seconds, where the ULTRON app only checks every ~15 min. */
+  email: (text: string, jpeg: Buffer, id: string) => Promise<void>;
 }
 const defaultAlertDeps: AlertDeps = {
   phoneNotice: (text, image) => logNotices([{ kind: "notice", title: "Security alert", text, image }]),
+  email: async (text, jpeg, id) => {
+    if (!process.env.GOOGLE_CLIENT_ID) return;
+    const gmail = await import("./gmailClient");
+    const me = await gmail.myEmailAddress();
+    await gmail.sendEmailWithPhoto(me, "ULTRON security alert", `${text}\n\nThe photo from your PC's webcam is attached. Turn security mode off on the ULTRON dashboard or by saying "security mode off".`, `ultron-${id}.jpg`, jpeg);
+  },
   // Loaded lazily: the Telegram bot module pulls in the agent (and its tools).
   telegram: async (text) => (await import("./telegram")).notifyTelegram(text),
 };
@@ -80,8 +91,11 @@ export async function recordIntruder(jpeg: Buffer, now = Date.now(), deps: Alert
   const s = await store.read();
   if (!s.on) return false;
   if (s.lastAlertAt && now - s.lastAlertAt < MIN_ALERT_GAP_MS) return false;
-  await store.update((x) => void (x.lastAlertAt = now));
   const id = `${now}-${randomUUID().slice(0, 6)}`;
+  await store.update((x) => {
+    x.lastAlertAt = now;
+    x.lastAlert = { id, at: new Date(now).toISOString() };
+  });
   await fs.mkdir(photoDir(), { recursive: true });
   await fs.writeFile(path.join(photoDir(), `${id}.jpg`), jpeg);
   const files = (await fs.readdir(photoDir())).filter((f) => f.endsWith(".jpg")).sort();
@@ -89,7 +103,10 @@ export async function recordIntruder(jpeg: Buffer, now = Date.now(), deps: Alert
   const when = new Date(now).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
   const text = `Someone is at your PC (${when}) while security mode is on.`;
   await deps.phoneNotice(text, id);
-  await deps.telegram(`ULTRON security: ${text}`).catch(() => {});
+  await Promise.all([
+    deps.email(text, jpeg, id).catch((e) => console.error("ULTRON security email failed:", e instanceof Error ? e.message : e)),
+    deps.telegram(`ULTRON security: ${text}`).catch(() => {}),
+  ]);
   return true;
 }
 

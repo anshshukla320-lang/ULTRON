@@ -441,7 +441,12 @@ export default function VoiceAgent() {
     let watcher: SecurityWatcher | null = null;
     const apply = (on: boolean) => {
       if (on && !watcher) {
-        watcher = new SecurityWatcher((jpeg) => void fetch("/api/security/alert", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg }).catch(() => {}));
+        watcher = new SecurityWatcher((jpeg) =>
+          void fetch("/api/security/alert", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { sent?: boolean } | null) => d?.sent && pushLog("action", "🛡 Someone appeared — photo sent to your phone and email."))
+            .catch(() => {}),
+        );
         watcher.start().then(
           () => pushLog("action", "🛡 Security mode: watching the webcam."),
           (err) => {
